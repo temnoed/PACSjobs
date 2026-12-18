@@ -1,0 +1,24 @@
+{
+  "data_root": "E:\\PACS-Exams",
+  "window": {
+    "class_contains": "appstreamclient",
+    "min_width": 800,
+    "expected_size": [1280, 984]
+  },
+  "capture": {
+    "fan_crop": [263, 298, 790, 715],
+    "indicator_crop": [2, 325, 160, 355],
+    "settle_ms": 70,
+    "max_frames": 400,
+    "sheet_cols": 4,
+    "sheet_rows": 3
+  },
+  "measurement_window": {
+    "left": [80, 810, 205, 892],
+    "right": [760, 810, 920, 892]
+  },
+  "retention": {
+    "tmp_days": 2,
+    "trash_days": 30
+  }
+}

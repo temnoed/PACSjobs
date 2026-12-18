@@ -1,33 +1,23 @@
-# Данные пациентов и служебные файлы — никогда не коммитить.
-# Репозиторий публичный.
+# Локальный конфиг
+config/config.json
 
-# Изображения исследований
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Логи и временные файлы движка
+logs/
+tmp/
+
+# Данные пациентов не должны появляться в движке
 *.png
 *.jpg
 *.jpeg
 *.bmp
 *.dcm
-*.dicom
-
-# Папки исследований, файлы с кодами проверок и захваты
 MRW*
-frames/
-meas/
-meas_recap/
-meascheck/
-contact_*/
-fast_*/
-*_sheets/
 
-# Готовые протоколы и заметки по конкретным проверкам
-*_notes_fast.md
-_meas_detect.json
-_capture_log.json
-meta.json
-
-# Служебное
-__pycache__/
-*.pyc
-.venv/
-Thumbs.db
-desktop.ini
+# Исключение для синтетических тестовых изображений
+!tests/fixtures/synthetic/*.png
