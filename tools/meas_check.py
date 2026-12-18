@@ -1,6 +1,6 @@
 import os, sys, tempfile
 from PIL import Image, ImageDraw
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 code = sys.argv[1]
 idxs = [int(v) for v in sys.argv[2:]]

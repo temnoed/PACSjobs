@@ -1,6 +1,6 @@
 import os, sys, json
 from PIL import Image, ImageDraw
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 for code in sys.argv[1:]:
     base = os.path.join(PACS_ROOT, code, 'frames')

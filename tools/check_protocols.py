@@ -1,5 +1,5 @@
 import os, re, sys
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 codes = sys.argv[1:]
 for code in codes:

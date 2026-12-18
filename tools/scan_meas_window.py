@@ -1,7 +1,7 @@
 import ctypes, time, sys, os, json
 from ctypes import wintypes
 from PIL import ImageGrab
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 CODE = sys.argv[1]
 MAXF = int(sys.argv[2]) if len(sys.argv) > 2 else 200

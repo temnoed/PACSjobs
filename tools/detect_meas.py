@@ -1,6 +1,6 @@
 import glob, os, sys, json
 from PIL import Image
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 def detect(frames_dir):
     fs = sorted(glob.glob(os.path.join(frames_dir, 'frame_*.png')))

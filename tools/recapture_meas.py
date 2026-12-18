@@ -1,7 +1,7 @@
 import ctypes, time, sys, os
 from ctypes import wintypes
 from PIL import Image, ImageGrab, ImageDraw
-PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\pacs')
+PACS_ROOT = os.environ.get('PACS_ROOT', r'E:\PACS-Exams\exams')
 
 CODE = sys.argv[1]
 FRAMES = [int(v) for v in sys.argv[2:]]
