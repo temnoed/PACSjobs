@@ -28,7 +28,8 @@ E:\pacs\
 │       └── templates\
 │           └── thyroid_he.md   шаблон протокола
 ├── scripts\                    CLI-точки входа
-│   ├── capture_study.py
+│   ├── capture_study.py        захват одного открытого исследования
+│   ├── capture_batch.py        пакетный захват всех открытых в AE исследований
 │   ├── make_sheets.py
 │   ├── recapture_measurements.py
 │   └── check_protocol.py

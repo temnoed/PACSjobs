@@ -41,8 +41,15 @@ def detect_frame_region(grab: win32.Grabber, screen: tuple[int, int] = (1280, 10
             int(cols.max()) - margin, int(rows.max()) - margin)
 
 
-def _changed(a: np.ndarray, b: np.ndarray, thr: int = 15, min_diff: int = 40) -> bool:
+def _changed(a: np.ndarray, b: np.ndarray, thr: int = 15, min_diff: int = 3000) -> bool:
+    # min_diff высокое: шум удалённой сессии даёт сотни пикселей, реальная смена кадра — десятки тысяч.
     return int((np.abs(a.astype(np.int16) - b.astype(np.int16)).max(axis=2) > thr).sum()) >= min_diff
+
+
+def _identical(a: np.ndarray, b: np.ndarray, max_changed_px: int = 2000) -> bool:
+    """Почти один и тот же кадр (шум удалённой сессии, не реальная смена)."""
+    d = np.abs(a.astype(np.int16) - b.astype(np.int16)).max(axis=2)
+    return int((d > 15).sum()) < max_changed_px
 
 
 def _settle(grab: win32.Grabber, region, cur: np.ndarray,
@@ -51,7 +58,7 @@ def _settle(grab: win32.Grabber, region, cur: np.ndarray,
     for _ in range(tries):
         time.sleep(pause)
         nxt = grab.rgb(region)
-        if not _changed(cur, nxt, thr=15, min_diff=25):
+        if not _changed(cur, nxt):
             return nxt
         cur = nxt
     return cur
@@ -59,10 +66,11 @@ def _settle(grab: win32.Grabber, region, cur: np.ndarray,
 
 def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                              frame_count: int | None, save_raw: bool, log) -> dict:
+    """Захват Images Only + Down. frame_count=N: ровно N кадров.
+    frame_count=None: идём до упора (последний кадр), число кадров = сколько снято."""
     cap = cfg["capture"]
-    if not frame_count:
-        raise ValueError("методу down_images_only нужно число кадров N (All In One #N)")
     focus_click = tuple(cap.get("focus_click", [500, 500]))
+    cap_max = int(cap.get("max_frames", 500))
     screen = tuple(cfg.get("window", {}).get("expected_size", [1280, 1024]))
     cols = int(cap.get("sheet_cols", 4))
     rows = int(cap.get("sheet_rows", 3))
@@ -84,7 +92,11 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
         waits: list[float] = []
         stalls = 0
         status = "ok"
-        for i in range(1, frame_count):
+        i = 1
+        while frame_count is None or i < frame_count:
+            if i >= cap_max:
+                status = "max"
+                break
             ts = time.perf_counter()
             img = None
             inp.key(VK_DOWN)
@@ -107,18 +119,38 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                         break
                     time.sleep(0.02)
             if img is None:
-                status = f"stuck-at-{i}"
-                log(f"STUCK at frame {i} of {frame_count}")
+                # Упор: Down на последнем кадре не меняет изображение.
+                if frame_count is None:
+                    status = "clamp"
+                    log(f"last frame reached at {i - 1} (clamp)")
+                else:
+                    status = f"stuck-at-{i}"
+                    log(f"STUCK at frame {i} of {frame_count}")
+                break
+            if frame_count is None and len(frames) > 1 and not _changed(frames[0], img):
+                # Вернулись к первому кадру (переход через конец) - не сохраняем.
+                status = "clamp"
+                log(f"wrapped to first frame at {i}, not stored")
                 break
             frames.append(img)
+            i += 1
             waits.append(time.perf_counter() - ts)
-            if i % 10 == 0:
+            if (i - 1) % 10 == 0:
                 avg = sum(waits) / len(waits)
-                log(f"{i} frames, avg {avg:.3f}s, total {time.perf_counter() - t0:.0f}s, stalls {stalls}")
+                log(f"{i - 1} frames, avg {avg:.3f}s, total {time.perf_counter() - t0:.0f}s, stalls {stalls}")
 
         inp.hotkey(VK_ALT, VK_F11)
         time.sleep(1.2)
         indicator = grab.rgb((0, 300, 320, 370))
+
+        # Страховка: хвостовые повторы (переход через конец / поздний кадр).
+        trimmed = 0
+        if frame_count is None:
+            while len(frames) > 1 and _identical(frames[-1], frames[-2]):
+                frames.pop()
+                trimmed += 1
+            if trimmed:
+                log(f"trimmed {trimmed} trailing duplicate(s)")
 
         bad = [i for i in range(1, len(frames)) if not _changed(frames[i - 1], frames[i])]
         n = len(frames)
@@ -127,14 +159,16 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
             "frames": n,
             "elapsed_s": round(elapsed, 2),
             "s_per_frame": round(elapsed / max(n, 1), 3),
-            "stop": "count" if status == "ok" else status,
+            "stop": ("count" if frame_count else "clamp") if status == "ok" else status,
             "method": "down_images_only",
             "frame_count": frame_count,
             "stalls": stalls,
             "identical_pairs": bad,
+            "trailing_trimmed": trimmed,
             "region": list(region),
         }
-        log(f"TOTAL {n}/{frame_count} frames in {elapsed:.1f}s = {elapsed / max(n, 1):.2f}s/frame, "
+        total_expect = f"/{frame_count}" if frame_count else ""
+        log(f"TOTAL {n}{total_expect} frames in {elapsed:.1f}s = {elapsed / max(n, 1):.2f}s/frame, "
             f"status={status}, stalls={stalls}")
 
         result["sheets"] = 0
