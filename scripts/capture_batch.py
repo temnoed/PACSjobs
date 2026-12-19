@@ -187,7 +187,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Пакетный захват исследований из окна Archive Explorer")
     ap.add_argument("--out-root", default=None,
                     help="корень для папок захвата (по умолчанию data_root/exams)")
-    ap.add_argument("--raw", action="store_true", help="сохранять отдельные кадры")
+    ap.add_argument("--no-raw", action="store_true", help="не сохранять отдельные кадры (по умолчанию сохраняются)")
     ap.add_argument("--config", default=None, help="путь к config.json")
     args = ap.parse_args(argv)
 
@@ -236,7 +236,7 @@ def main(argv=None) -> int:
             inp.hotkey(VK_CONTROL, VK_R)  # закрыть Report Browser
             time.sleep(1.2)
             out_dir = out_root / name
-            res = capture_down_images_only(cfg, name, out_dir, None, args.raw, log)
+            res = capture_down_images_only(cfg, name, out_dir, None, (not args.no_raw), log)
             results.append({"name": name, **{k2: res[k2] for k2 in
                                             ("frames", "elapsed_s", "stalls", "identical_pairs", "stop")}})
             inp.click(640, 500, wait=0.5)

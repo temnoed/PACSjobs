@@ -172,12 +172,18 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
             f"status={status}, stalls={stalls}")
 
         result["sheets"] = 0
+        result["raw_saved"] = False
         if out_dir is not None:
             out_dir.mkdir(parents=True, exist_ok=True)
-            sheet_paths = sheet_tools.build_sheets(frames, out_dir / "sheets", cols, rows)
-            result["sheets"] = len(sheet_paths)
+            # По умолчанию сохраняем исходные кадры (raw) — они нужны для анализа.
             if save_raw:
                 sheet_tools.save_raw(frames, out_dir / "raw")
+                result["raw_saved"] = True
+            # Sheets (контактные листы 4x3) — опционально, по умолчанию выключены.
+            save_sheets = bool(cfg.get("capture", {}).get("save_sheets", False))
+            if save_sheets:
+                sheet_paths = sheet_tools.build_sheets(frames, out_dir / "sheets", cols, rows)
+                result["sheets"] = len(sheet_paths)
             from PIL import Image
             Image.fromarray(indicator).save(out_dir / "indicator_after.png")
             paths.write_meta(out_dir, {
@@ -192,6 +198,7 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                 "identical_pairs": bad,
                 "region": list(region),
                 "sheets": result["sheets"],
+                "raw_saved": result["raw_saved"],
             })
         return result
     finally:
