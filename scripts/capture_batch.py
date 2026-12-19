@@ -92,6 +92,7 @@ def _ocr_words(img_array: np.ndarray) -> list[dict]:
     from PIL import Image
     Image.fromarray(img_array).save(tmp_img)
     ps = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
@@ -121,7 +122,7 @@ foreach ($line in $result.Lines) {
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(tmp_ps)],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
     finally:
         for p in (tmp_img, tmp_ps):
