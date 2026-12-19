@@ -7,7 +7,7 @@
   },
   "capture": {
     "fan_crop": [263, 298, 790, 715],
-    "indicator_crop": [2, 330, 135, 355],
+    "indicator_crop": [2, 325, 160, 355],
     "focus_click": [500, 500],
     "step_key": "right",
     "settle_ms": 70,

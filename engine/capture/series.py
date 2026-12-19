@@ -53,20 +53,15 @@ def _wait_change(grab, ind_crop, prev, timeout=1.6, interval=0.008):
 
 
 def _step(inp, grab, ind_crop, prev, vk, focus_click, log, label):
-    """Нажать одну стрелку и дождаться смены индикатора (до 3 попыток)."""
-    for attempt in range(3):
-        if attempt > 0:
-            # Клавиша могла сработать, а смену индикатора мы пропустили.
-            cur = grab.rgb(ind_crop)
-            if ind_tools.changed(prev, cur):
-                return cur
-            inp.click(*focus_click, wait=0.2)
-        inp.key(vk)
-        cur = _wait_change(grab, ind_crop, prev)
-        if cur is not None:
-            return cur
-    cur = grab.rgb(ind_crop)
-    if ind_tools.changed(prev, cur):
+    """Нажать одну стрелку и дождаться смены индикатора (с 1 ретраем как в A3)."""
+    inp.key(vk)
+    cur = _wait_change(grab, ind_crop, prev)
+    if cur is not None:
+        return cur
+    inp.click(*focus_click, wait=0.2)
+    inp.key(vk)
+    cur = _wait_change(grab, ind_crop, prev)
+    if cur is not None:
         return cur
     raise CaptureError(f"индикатор не изменился после {label}")
 
