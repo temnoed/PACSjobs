@@ -147,14 +147,35 @@ foreach ($line in $result.Lines) {
 
 
 def extract_accession_codes(grab: win32.Grabber, row_ys: list[int]) -> list[str | None]:
-    """Прочитать коды Accession из AE через OCR и сопоставить строкам по Y."""
+    """Прочитать коды Accession из AE через OCR и сопоставить строкам по Y.
+
+    Ищет заголовок колонки 'Accession' и берёт значения строго под ним.
+    Если колонка Accession не видна на экране — возвращает None для всех строк.
+    """
     y0, y1 = 250, 620
     shot = grab.rgb((0, y0, 1280, y1))
     words = _ocr_words(shot)
+
+    # Найти заголовок колонки Accession
+    header = None
+    for w in words:
+        if w["text"].strip().lower() == "accession":
+            header = w
+            break
+    if header is None:
+        # Колонка Accession не видна (возможно, горизонтально проскроллена)
+        return [None for _ in row_ys]
+
+    hx1 = header["x"] - 20
+    hx2 = header["x"] + header["w"] + 120  # колонка шире заголовка
+
     candidates = []
     for w in words:
         text = w["text"].strip()
-        if w["x"] < 900:
+        if w is header:
+            continue
+        # только в пределах колонки Accession
+        if w["x"] < hx1 or w["x"] > hx2:
             continue
         if not ACC_RE.match(text):
             continue
@@ -220,6 +241,10 @@ def main(argv=None) -> int:
         accessions = extract_accession_codes(grab, rows)
         for i, (ry, acc) in enumerate(zip(rows, accessions), 1):
             log(f"  строка {i} y={ry} -> accession={acc or '(не распознан)'}")
+        if any(a is None for a in accessions):
+            log("ABORT: не удалось прочитать Accession для всех строк.")
+            log("Сделай колонку 'Accession' видимой в списке Archive Explorer (прокрути колонки так, чтобы было видно заголовок Accession и значения), затем запусти снова.")
+            return 2
 
         for k, y in enumerate(rows):
             acc = accessions[k] if k < len(accessions) else None
