@@ -88,9 +88,10 @@ def _stable_frame(grab, fan_crop, settle_ms=70, thr=25, max_diff=60, tries=4):
 
 
 def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLike | None = None,
-                   max_frames: int | None = None, save_raw: bool = False,
-                   log=print) -> dict:
-    """Снимает открытую серию. Если задан code/out_dir — сохраняет листы и meta.json."""
+                   max_frames: int | None = None, frame_count: int | None = None,
+                   save_raw: bool = False, log=print) -> dict:
+    """Снимает открытую серию. Если задан frame_count — берёт ровно N кадров (0..N-1).
+    Иначе останавливается по wrap (возврат к уже виденному кадру)."""
     cap = cfg["capture"]
     fan_crop = tuple(cap["fan_crop"])
     ind_crop = tuple(cap["indicator_crop"])
@@ -124,35 +125,40 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
         wrap_by = None
         times = []
 
-        for _ in range(max_frames):
+        target = frame_count if frame_count and frame_count > 0 else max_frames
+        for _ in range(target - 1):
             ft = time.perf_counter()
             new_ind = _step(inp, grab, ind_crop, inds[-1], vk, focus_click, log, step_name)
             img = _stable_frame(grab, fan_crop, settle_ms)
 
-            k = ind_tools.match_seen(new_ind, inds)
-            wrap_by = "indicator"
-            if k is None:
-                for i, old in enumerate(frames):
-                    if i > len(frames) - 5:
-                        continue
-                    if ind_tools.pixel_diff_count(old, img, thr=30) < 300:
-                        k = i
-                        wrap_by = "image"
-                        break
-            elif k > len(frames) - 5:
-                # Совпадение индикатора с недавним кадром — вероятный глитч, не wrap.
-                k = None
-            if k is not None:
-                stop = "wrap"
-                dup_index = k
-                log(f"wrap detected by {wrap_by} at index {k}, total={len(frames)}")
-                break
+            if not frame_count:
+                k = ind_tools.match_seen(new_ind, inds)
+                wrap_by = "indicator"
+                if k is None:
+                    for i, old in enumerate(frames):
+                        if i > len(frames) - 5:
+                            continue
+                        if ind_tools.pixel_diff_count(old, img, thr=30) < 300:
+                            k = i
+                            wrap_by = "image"
+                            break
+                elif k > len(frames) - 5:
+                    # Совпадение индикатора с недавним кадром — вероятный глитч, не wrap.
+                    k = None
+                if k is not None:
+                    stop = "wrap"
+                    dup_index = k
+                    log(f"wrap detected by {wrap_by} at index {k}, total={len(frames)}")
+                    break
             frames.append(img)
             inds.append(new_ind)
             times.append(time.perf_counter() - ft)
             if len(frames) % 20 == 0:
                 avg = sum(times) / len(times)
                 log(f"{len(frames)} frames, avg {avg:.2f}s/frame, total {time.perf_counter() - t0:.0f}s")
+        else:
+            if frame_count:
+                stop = "count"
 
         if stop == "wrap" and dup_index is not None:
             m = len(inds)          # позиция дубликата
@@ -182,6 +188,7 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
             "s_per_frame": round(elapsed / max(n, 1), 3),
             "stop": stop,
             "step_key": step_name,
+            "frame_count": frame_count,
             "rotated_start": dup_index if stop == "wrap" else None,
             "wrap_by": wrap_by if stop == "wrap" else None,
             "duplicates_removed": removed,
@@ -203,6 +210,7 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
                 "s_per_frame": result["s_per_frame"],
                 "stop": stop,
                 "step_key": step_name,
+                "frame_count": result["frame_count"],
                 "rotated_start": result["rotated_start"],
                 "wrap_by": result["wrap_by"],
                 "duplicates_removed": result["duplicates_removed"],

@@ -25,7 +25,8 @@ from engine.common import paths  # noqa: E402
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Захват серии открытого исследования")
     ap.add_argument("code", help="код исследования (Accession)")
-    ap.add_argument("--max", type=int, default=None, help="предел числа кадров")
+    ap.add_argument("--count", type=int, default=None, help="точное число кадров (0..N-1), если известно")
+    ap.add_argument("--max", type=int, default=None, help="предел числа кадров (для режима wrap)")
     ap.add_argument("--raw", action="store_true", help="сохранять также отдельные кадры в raw/")
     ap.add_argument("--out", default=None, help="папка исследования (по умолчанию data_root/exams/<код>)")
     ap.add_argument("--config", default=None, help="путь к config.json")
@@ -37,8 +38,8 @@ def main(argv=None) -> int:
     def log(msg: str):
         print(msg, flush=True)
 
-    res = capture_series(cfg, code=args.code, out_dir=out_dir, max_frames=args.max,
-                         save_raw=args.raw, log=log)
+    res = capture_series(cfg, code=args.code, out_dir=out_dir, frame_count=args.count,
+                         max_frames=args.max, save_raw=args.raw, log=log)
     log(f"sheets={res['sheets']} dir={out_dir}")
     return 0
 
