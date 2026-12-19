@@ -53,15 +53,25 @@ def _wait_change(grab, ind_crop, prev, timeout=1.6, interval=0.008):
 
 
 def _step(inp, grab, ind_crop, prev, vk, focus_click, log, label):
-    """Нажать одну стрелку и дождаться смены индикатора (с 1 ретраем как в A3)."""
+    """Нажать стрелку и дождаться смены индикатора; ретрай без двойного шага."""
     inp.key(vk)
-    cur = _wait_change(grab, ind_crop, prev)
+    cur = _wait_change(grab, ind_crop, prev, timeout=2.0)
     if cur is not None:
         return cur
+    # Клавиша могла сработать, но мы не увидели смену вовремя.
+    cur = grab.rgb(ind_crop)
+    if ind_tools.changed(prev, cur):
+        return cur
     inp.click(*focus_click, wait=0.2)
+    cur = grab.rgb(ind_crop)
+    if ind_tools.changed(prev, cur):
+        return cur
     inp.key(vk)
-    cur = _wait_change(grab, ind_crop, prev)
+    cur = _wait_change(grab, ind_crop, prev, timeout=2.0)
     if cur is not None:
+        return cur
+    cur = grab.rgb(ind_crop)
+    if ind_tools.changed(prev, cur):
         return cur
     raise CaptureError(f"индикатор не изменился после {label}")
 
@@ -111,6 +121,7 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
         inds = [ind0]
         stop = "max"
         dup_index = None
+        wrap_by = None
         times = []
 
         for _ in range(max_frames):
@@ -119,9 +130,22 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
             img = _stable_frame(grab, fan_crop, settle_ms)
 
             k = ind_tools.match_seen(new_ind, inds)
+            wrap_by = "indicator"
+            if k is None:
+                for i, old in enumerate(frames):
+                    if i > len(frames) - 5:
+                        continue
+                    if ind_tools.pixel_diff_count(old, img, thr=30) < 300:
+                        k = i
+                        wrap_by = "image"
+                        break
+            elif k > len(frames) - 5:
+                # Совпадение индикатора с недавним кадром — вероятный глитч, не wrap.
+                k = None
             if k is not None:
                 stop = "wrap"
                 dup_index = k
+                log(f"wrap detected by {wrap_by} at index {k}, total={len(frames)}")
                 break
             frames.append(img)
             inds.append(new_ind)
@@ -159,6 +183,7 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
             "stop": stop,
             "step_key": step_name,
             "rotated_start": dup_index if stop == "wrap" else None,
+            "wrap_by": wrap_by if stop == "wrap" else None,
             "duplicates_removed": removed,
         }
         log(f"TOTAL {n} frames in {elapsed:.1f}s = {elapsed / max(n, 1):.2f}s/frame, stop={stop}")
@@ -179,6 +204,7 @@ def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLik
                 "stop": stop,
                 "step_key": step_name,
                 "rotated_start": result["rotated_start"],
+                "wrap_by": result["wrap_by"],
                 "duplicates_removed": result["duplicates_removed"],
                 "sheets": result["sheets"],
             }
