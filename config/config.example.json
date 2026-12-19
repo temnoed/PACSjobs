@@ -7,11 +7,19 @@
   },
   "capture": {
     "fan_crop": [263, 298, 790, 715],
-    "indicator_crop": [2, 325, 160, 355],
+    "indicator_crop": [2, 330, 135, 355],
+    "focus_click": [500, 500],
+    "step_key": "right",
     "settle_ms": 70,
     "max_frames": 400,
     "sheet_cols": 4,
     "sheet_rows": 3
+  },
+  "popup": {
+    "enabled": false,
+    "probe": [700, 600],
+    "lum_threshold": 140,
+    "close": [1171, 173]
   },
   "measurement_window": {
     "left": [80, 810, 205, 892],
