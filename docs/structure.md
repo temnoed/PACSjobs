@@ -18,7 +18,8 @@ E:\pacs\
 │   ├── capture\                захват
 │   │   ├── study.py            открыть/закрыть исследование
 │   │   ├── navigate.py         переход к кадру
-│   │   └── series.py           захват серии в RAM + листы
+│   │   ├── images_only.py      основной метод: Images Only + шаг вниз до N
+│   │   └── series.py           диспетчер методов + запасной шаг Right по wrap
 │   ├── imaging\                обработка изображений
 │   │   ├── sheets.py           контактные листы
 │   │   └── measurements.py     поиск и дозахват замеров

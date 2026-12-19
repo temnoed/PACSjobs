@@ -61,6 +61,15 @@ class Input:
         time.sleep(hold)
         _user32.keybd_event(vk, 0, 2, 0)
 
+    def hotkey(self, *vks: int, hold: float = 0.06) -> None:
+        """Комбинация клавиш, например hotkey(0x12, 0x7A) для Alt+F11."""
+        for vk in vks:
+            _user32.keybd_event(vk, 0, 0, 0)
+            time.sleep(hold)
+        for vk in reversed(vks):
+            _user32.keybd_event(vk, 0, 2, 0)
+            time.sleep(0.05)
+
     def move(self, x: int, y: int) -> None:
         _user32.SetCursorPos(int(x), int(y))
 

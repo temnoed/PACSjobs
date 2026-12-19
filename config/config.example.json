@@ -6,6 +6,7 @@
     "expected_size": [1280, 984]
   },
   "capture": {
+    "method": "down_images_only",
     "fan_crop": [263, 298, 790, 715],
     "indicator_crop": [2, 325, 160, 355],
     "focus_click": [500, 500],

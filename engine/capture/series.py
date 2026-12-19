@@ -1,8 +1,11 @@
 """Захват всей серии текущего открытого исследования в память.
 
-Кадры несутся в RAM; на диск пишутся только контактные листы 4x3
-(и, по желанию, raw-кадры). Стоп — по индикатору серии: как только
-индикатор совпал с уже виденным, цикл серии замкнулся.
+Основной метод (см. images_only.py): Images Only + шаг стрелкой вниз до N
+кадров, где N = All In One #N.
+
+Запасной метод (этот модуль): шаг Right с остановкой по индикатору серии,
+когда индикатор совпал с уже виденным. Кадры несутся в RAM; на диск пишутся
+только контактные листы 4x3 (и, по желанию, raw-кадры).
 """
 from __future__ import annotations
 
@@ -90,8 +93,21 @@ def _stable_frame(grab, fan_crop, settle_ms=70, thr=25, max_diff=60, tries=4):
 def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLike | None = None,
                    max_frames: int | None = None, frame_count: int | None = None,
                    save_raw: bool = False, log=print) -> dict:
-    """Снимает открытую серию. Если задан frame_count — берёт ровно N кадров (0..N-1).
-    Иначе останавливается по wrap (возврат к уже виденному кадру)."""
+    """Захват серии методом из config: capture.method ("down_images_only" по умолчанию)."""
+    method = str(cfg.get("capture", {}).get("method", "down_images_only")).lower()
+    if method == "down_images_only":
+        from .images_only import capture_down_images_only
+        return capture_down_images_only(cfg, code, out_dir, frame_count, save_raw, log)
+    if method != "step_wrap":
+        raise ValueError(f"неизвестный метод захвата: {method}")
+    return capture_step_wrap(cfg, code=code, out_dir=out_dir, max_frames=max_frames,
+                             frame_count=frame_count, save_raw=save_raw, log=log)
+
+
+def capture_step_wrap(cfg: dict, code: str | None = None, out_dir: str | os.PathLike | None = None,
+                      max_frames: int | None = None, frame_count: int | None = None,
+                      save_raw: bool = False, log=print) -> dict:
+    """Запасной метод: шаг Right, стоп по wrap. Если задан frame_count — ровно N кадров."""
     cap = cfg["capture"]
     fan_crop = tuple(cap["fan_crop"])
     ind_crop = tuple(cap["indicator_crop"])

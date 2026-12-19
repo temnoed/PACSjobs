@@ -25,7 +25,8 @@ from engine.common import paths  # noqa: E402
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Захват серии открытого исследования")
     ap.add_argument("code", help="код исследования (Accession)")
-    ap.add_argument("--count", type=int, default=None, help="точное число кадров (0..N-1), если известно")
+    ap.add_argument("--count", type=int, default=None,
+                    help="точное число кадров N из All In One #N (обязателен для down_images_only)")
     ap.add_argument("--max", type=int, default=None, help="предел числа кадров (для режима wrap)")
     ap.add_argument("--raw", action="store_true", help="сохранять также отдельные кадры в raw/")
     ap.add_argument("--out", default=None, help="папка исследования (по умолчанию data_root/exams/<код>)")
