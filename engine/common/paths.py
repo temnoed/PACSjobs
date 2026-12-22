@@ -8,16 +8,45 @@ from pathlib import Path
 
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 SUBDIRS = ("raw", "sheets", "measurements", "review", "output")
+_WINDOWS_RESERVED = ({"CON", "PRN", "AUX", "NUL"}
+                     | {f"COM{i}" for i in range(1, 10)}
+                     | {f"LPT{i}" for i in range(1, 10)})
+_INVALID_FS_CHARS = '<>:"/\\|?*'
+
+
+def body_dir_name(description: str) -> str:
+    """Имя папки области тела из Description — как есть, только безопасно для ФС.
+
+    Семантической нормализации нет (в PACS значения уже нормализованы):
+    регистр и пробелы сохраняются; заменяются лишь запрещённые в Windows
+    символы и обрезаются завершающие точки/пробелы.
+    """
+    name = str(description).strip()
+    for ch in _INVALID_FS_CHARS:
+        name = name.replace(ch, "_")
+    name = name.strip().rstrip(".")
+    if not name:
+        raise ValueError(f"пустое/невалидное Description: {description!r}")
+    if name.upper() in _WINDOWS_RESERVED:
+        name += "_"
+    return name
 
 
 def data_root(cfg: dict) -> Path:
     return Path(cfg["data_root"])
 
 
-def study_dir(cfg: dict, code: str, create: bool = False) -> Path:
+def study_dir(cfg: dict, code: str, create: bool = False,
+              description: str | None = None) -> Path:
+    """Папка исследования: exams/<Description>/<Accession>/.
+
+    description=None — легаси exams/<Accession>/ (когда область неизвестна,
+    например одиночный захват без чтения таблицы AE).
+    """
     if not CODE_RE.match(code):
         raise ValueError(f"недопустимый код исследования: {code!r}")
-    d = data_root(cfg) / "exams" / code
+    base = data_root(cfg) / "exams"
+    d = base / body_dir_name(description) / code if description else base / code
     if create:
         for sub in SUBDIRS:
             (d / sub).mkdir(parents=True, exist_ok=True)

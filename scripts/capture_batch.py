@@ -7,8 +7,10 @@
     Load -> Ctrl+R (закрыть Report Browser) -> Alt+F11 (Images Only)
     -> шаг Down до последнего кадра (упор) -> Alt+F11 обратно -> Ctrl+3.
 
-Папки автоматически именуются по коду Accession из столбца Accession в AE
-(читается через Windows OCR). Если код не удалось распознать — row_01, row_02...
+Папки: exams/<Description>/<Accession>/ — оба значения читаются через
+Windows OCR из одноимённых столбцов таблицы AE (столбцы ищутся по заголовкам
+на экране, их взаимное расположение не важно). Если Accession или
+Description для какой-то строки не прочитались — стоп до начала захвата.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine.common import win32  # noqa: E402
+from engine.common import paths, win32  # noqa: E402
 from engine.common.config import load_config  # noqa: E402
 from engine.capture.images_only import capture_down_images_only  # noqa: E402
 
@@ -97,6 +99,7 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
 function Await($WinRtTask, $ResultType) {
   $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
   $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
@@ -109,7 +112,14 @@ $storageFile = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)
 $stream = Await ($storageFile.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
 $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+# AE columns (Accession/Description) are English: prefer en-US so e.g. "Knee"
+# is not misread by a Cyrillic-biased profile engine. Fallback: user profile.
+$engine = $null
+foreach ($tag in @('en-US', 'en-GB')) {
+  try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($tag)) } catch {}
+  if ($null -ne $engine) { break }
+}
+if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
 $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 foreach ($line in $result.Lines) {
   foreach ($word in $line.Words) {
@@ -146,63 +156,116 @@ foreach ($line in $result.Lines) {
     return words
 
 
-def extract_accession_codes(grab: win32.Grabber, row_ys: list[int]) -> list[str | None]:
-    """Прочитать коды Accession из AE через OCR и сопоставить строкам по Y.
+def _header_kind(text: str) -> str | None:
+    """Тип заголовка колонки по OCR-тексту (учитывает обрезанные заголовки)."""
+    t = text.strip().lower().rstrip(".…")
+    if t.startswith("accessio"):
+        return "accession"
+    if t.startswith("descript"):
+        return "description"
+    return None
 
-    Ищет заголовок колонки 'Accession' и берёт значения строго под ним.
-    Если колонка Accession не видна на экране — возвращает None для всех строк.
-    """
-    y0, y1 = 250, 620
+
+def _column_bounds(headers: list[dict], idx: int, image_width: int) -> tuple[int, int]:
+    """Границы колонки по соседним заголовкам: слева — после предыдущего
+    заголовка, справа — перед следующим. Позиции колонок на экране не фиксированы."""
+    h = headers[idx]
+    left = h["x"] - 25
+    if idx > 0:
+        prev_right = headers[idx - 1]["x"] + headers[idx - 1]["w"]
+        if prev_right > left:
+            left = (prev_right + h["x"]) // 2
+    right = image_width
+    if idx + 1 < len(headers):
+        right = max(left + 1, headers[idx + 1]["x"] - 15)
+    return left, right
+
+
+def extract_study_info_from_words(words: list[dict], row_ys: list[int],
+                                  y0: int = 250, image_width: int = 1280) -> list[dict]:
+    """Чистая логика: слова OCR (координаты в обрезанной картинке) -> по строке
+    {accession, description}. Колонки определяются по заголовкам на экране,
+    значения берутся строго под своими заголовками, строки — по ближайшему Y."""
+    empty = [{"accession": None, "description": None} for _ in row_ys]
+    if not row_ys or not words:
+        return empty
+
+    def cy(w):
+        return y0 + w["y"] + w["h"] // 2
+
+    def cx(w):
+        return w["x"] + w["w"] // 2
+
+    # Заголовки — слова заметно выше первой строки данных.
+    first_row_y = min(row_ys)
+    headers = sorted(
+        (w for w in words if cy(w) < first_row_y - 12),
+        key=lambda w: (w["x"], w["y"]),
+    )
+    targets: dict[str, tuple[int, int]] = {}
+    for idx, hword in enumerate(headers):
+        kind = _header_kind(hword["text"])
+        if kind and kind not in targets:
+            targets[kind] = _column_bounds(headers, idx, image_width)
+    if "accession" not in targets or "description" not in targets:
+        return empty
+
+    # Допуск по Y: половина шага строк, но не больше 18 px.
+    tol = 18
+    if len(row_ys) > 1:
+        spacing = min(b - a for a, b in zip(row_ys, row_ys[1:]) if b > a) if len(row_ys) > 1 else 32
+        tol = max(8, min(18, spacing // 2 - 2))
+
+    # Слово -> строка (ближайшая по Y в пределах допуска).
+    word_row: dict[int, int] = {}
+    for wi, w in enumerate(words):
+        y = cy(w)
+        best_i, best_d = None, tol + 1
+        for i, ry in enumerate(row_ys):
+            d = abs(y - ry)
+            if d < best_d:
+                best_i, best_d = i, d
+        if best_i is not None:
+            word_row[wi] = best_i
+
+    acc_left, acc_right = targets["accession"]
+    desc_left, desc_right = targets["description"]
+
+    result = []
+    for i in range(len(row_ys)):
+        row_words = [(wi, words[wi]) for wi, r in word_row.items() if r == i]
+
+        acc = None
+        acc_words = [w for _, w in row_words
+                     if acc_left <= w["x"] < acc_right
+                     and ACC_RE.match(w["text"].strip())
+                     and any(ch.isdigit() for ch in w["text"])]
+        if acc_words:
+            acc_words.sort(key=lambda w: w["x"])
+            acc = acc_words[0]["text"].strip()
+
+        desc_words = [w for _, w in row_words
+                      if desc_left <= w["x"] < desc_right
+                      and any(ch.isalnum() for ch in w["text"])]
+        desc_words.sort(key=lambda w: w["x"])
+        desc = " ".join(w["text"].strip() for w in desc_words).strip() or None
+
+        result.append({"accession": acc, "description": desc})
+    return result
+
+
+def extract_study_info(grab: win32.Grabber, row_ys: list[int]) -> list[dict]:
+    """Прочитать Accession и Description для каждой строки AE через OCR."""
+    y0 = 250
+    y1 = max(620, min(1024, (max(row_ys) + 40) if row_ys else 620))
     shot = grab.rgb((0, y0, 1280, y1))
     words = _ocr_words(shot)
+    return extract_study_info_from_words(words, row_ys, y0=y0, image_width=shot.shape[1])
 
-    # Найти заголовок колонки Accession
-    header = None
-    for w in words:
-        if w["text"].strip().lower() == "accession":
-            header = w
-            break
-    if header is None:
-        # Колонка Accession не видна (возможно, горизонтально проскроллена)
-        return [None for _ in row_ys]
 
-    hx1 = header["x"] - 20
-    hx2 = header["x"] + header["w"] + 120  # колонка шире заголовка
-
-    candidates = []
-    for w in words:
-        text = w["text"].strip()
-        if w is header:
-            continue
-        # только в пределах колонки Accession
-        if w["x"] < hx1 or w["x"] > hx2:
-            continue
-        if not ACC_RE.match(text):
-            continue
-        if not any(ch.isdigit() for ch in text):
-            continue
-        screen_y = y0 + w["y"] + w["h"] // 2
-        candidates.append({"text": text, "screen_y": screen_y})
-    candidates.sort(key=lambda c: c["screen_y"])
-
-    result: list[str | None] = []
-    used: set[int] = set()
-    for ry in row_ys:
-        best = None
-        best_dist = 30
-        for i, c in enumerate(candidates):
-            if i in used:
-                continue
-            dist = abs(c["screen_y"] - ry)
-            if dist < best_dist:
-                best_dist = dist
-                best = i
-        if best is not None:
-            used.add(best)
-            result.append(candidates[best]["text"])
-        else:
-            result.append(None)
-    return result
+def extract_accession_codes(grab: win32.Grabber, row_ys: list[int]) -> list[str | None]:
+    """Совместимый враппер: только Accession по строкам."""
+    return [info["accession"] for info in extract_study_info(grab, row_ys)]
 
 
 def main(argv=None) -> int:
@@ -238,18 +301,20 @@ def main(argv=None) -> int:
         ae_shot = grab.rgb((0, 250, 1280, 620))
         Image.fromarray(ae_shot).save(index_dir / f"batch_{ts}_ae.png")
 
-        accessions = extract_accession_codes(grab, rows)
-        for i, (ry, acc) in enumerate(zip(rows, accessions), 1):
-            log(f"  строка {i} y={ry} -> accession={acc or '(не распознан)'}")
-        if any(a is None for a in accessions):
-            log("ABORT: не удалось прочитать Accession для всех строк.")
-            log("Сделай колонку 'Accession' видимой в списке Archive Explorer (прокрути колонки так, чтобы было видно заголовок Accession и значения), затем запусти снова.")
+        infos = extract_study_info(grab, rows)
+        for i, (ry, info) in enumerate(zip(rows, infos), 1):
+            log(f"  строка {i} y={ry} -> accession={info['accession'] or '(не распознан)'}, "
+                f"description={info['description'] or '(не распознан)'}")
+        if any(info["accession"] is None or info["description"] is None for info in infos):
+            log("ABORT: не удалось прочитать Accession и/или Description для всех строк.")
+            log("Сделай колонки 'Accession' и 'Description' видимыми в списке Archive Explorer (прокрути колонки так, чтобы были видны заголовки и значения), затем запусти снова.")
             return 2
 
         for k, y in enumerate(rows):
-            acc = accessions[k] if k < len(accessions) else None
-            name = acc if acc else f"row_{k + 1:02d}"
-            log(f"--- исследование {k + 1}/{len(rows)}: y={y}, папка={name}")
+            acc = infos[k]["accession"]
+            desc = infos[k]["description"]
+            name = acc
+            log(f"--- исследование {k + 1}/{len(rows)}: y={y}, папка={desc}/{name}")
             inp.click(500, y, button="right", wait=0.8)
             inp.key(VK_DOWN); time.sleep(0.25)
             inp.key(VK_DOWN); time.sleep(0.25)
@@ -259,11 +324,12 @@ def main(argv=None) -> int:
                 break
             time.sleep(1.0)
             inp.click(640, 500, wait=0.3)
-            inp.hotkey(VK_CONTROL, VK_R)  # закрыть Report Browser
+            inp.hotkey(VK_CONTROL, VK_R)  # закрыть Report Browser (toggle; панель может быть на 2-м мониторе)
             time.sleep(1.2)
-            out_dir = out_root / name
-            res = capture_down_images_only(cfg, name, out_dir, None, (not args.no_raw), log)
-            results.append({"name": name, **{k2: res[k2] for k2 in
+            out_dir = out_root / paths.body_dir_name(desc) / name
+            res = capture_down_images_only(cfg, name, out_dir, None, (not args.no_raw), log,
+                                           description=desc)
+            results.append({"name": f"{desc}/{name}", **{k2: res[k2] for k2 in
                                             ("frames", "elapsed_s", "stalls", "identical_pairs", "stop")}})
             inp.click(640, 500, wait=0.5)
             inp.hotkey(VK_CONTROL, VK_3)  # закрыть исследование

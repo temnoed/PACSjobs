@@ -92,12 +92,13 @@ def _stable_frame(grab, fan_crop, settle_ms=70, thr=25, max_diff=60, tries=4):
 
 def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLike | None = None,
                    max_frames: int | None = None, frame_count: int | None = None,
-                   save_raw: bool = False, log=print) -> dict:
+                   save_raw: bool = False, log=print, description: str | None = None) -> dict:
     """Захват серии методом из config: capture.method ("down_images_only" по умолчанию)."""
     method = str(cfg.get("capture", {}).get("method", "down_images_only")).lower()
     if method == "down_images_only":
         from .images_only import capture_down_images_only
-        return capture_down_images_only(cfg, code, out_dir, frame_count, save_raw, log)
+        return capture_down_images_only(cfg, code, out_dir, frame_count, save_raw, log,
+                                        description=description)
     if method != "step_wrap":
         raise ValueError(f"неизвестный метод захвата: {method}")
     return capture_step_wrap(cfg, code=code, out_dir=out_dir, max_frames=max_frames,

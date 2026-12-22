@@ -37,8 +37,14 @@ def detect_frame_region(grab: win32.Grabber, screen: tuple[int, int] = (1280, 10
     cols = np.where(red.sum(axis=0) > 200)[0]
     if not len(rows) or not len(cols):
         raise CaptureError("не найдена красная рамка кадра (Images Only включён?)")
-    return (int(cols.min()) + margin, int(rows.min()) + margin,
-            int(cols.max()) - margin, int(rows.max()) - margin)
+    region = (int(cols.min()) + margin, int(rows.min()) + margin,
+              int(cols.max()) - margin, int(rows.max()) - margin)
+    if region[2] - region[0] < 100 or region[3] - region[1] < 100:
+        # Например, правую границу рамки перекрыла панель Report Browser.
+        raise CaptureError(
+            f"неверная область кадра {region} (рамка распознана частично; "
+            "Report Browser закрыт?)")
+    return region
 
 
 def _changed(a: np.ndarray, b: np.ndarray, thr: int = 15, min_diff: int = 3000) -> bool:
@@ -65,7 +71,8 @@ def _settle(grab: win32.Grabber, region, cur: np.ndarray,
 
 
 def capture_down_images_only(cfg: dict, code: str | None, out_dir,
-                             frame_count: int | None, save_raw: bool, log) -> dict:
+                             frame_count: int | None, save_raw: bool, log,
+                             description: str | None = None) -> dict:
     """Захват Images Only + Down. frame_count=N: ровно N кадров.
     frame_count=None: идём до упора (последний кадр), число кадров = сколько снято."""
     cap = cfg["capture"]
@@ -186,7 +193,7 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                 result["sheets"] = len(sheet_paths)
             from PIL import Image
             Image.fromarray(indicator).save(out_dir / "indicator_after.png")
-            paths.write_meta(out_dir, {
+            meta = {
                 "accession": code or "",
                 "status": "captured",
                 "method": "down_images_only",
@@ -199,7 +206,10 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                 "region": list(region),
                 "sheets": result["sheets"],
                 "raw_saved": result["raw_saved"],
-            })
+            }
+            if description:
+                meta["description"] = description
+            paths.write_meta(out_dir, meta)
         return result
     finally:
         grab.close()
