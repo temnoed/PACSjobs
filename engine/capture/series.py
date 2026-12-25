@@ -93,8 +93,12 @@ def _stable_frame(grab, fan_crop, settle_ms=70, thr=25, max_diff=60, tries=4):
 def capture_series(cfg: dict, code: str | None = None, out_dir: str | os.PathLike | None = None,
                    max_frames: int | None = None, frame_count: int | None = None,
                    save_raw: bool = False, log=print, description: str | None = None) -> dict:
-    """Захват серии методом из config: capture.method ("down_images_only" по умолчанию)."""
-    method = str(cfg.get("capture", {}).get("method", "down_images_only")).lower()
+    """Захват серии методом из config: capture.method ("clipboard" по умолчанию)."""
+    method = str(cfg.get("capture", {}).get("method", "clipboard")).lower()
+    if method == "clipboard":
+        from .clipboard import capture_clipboard
+        return capture_clipboard(cfg, code, out_dir, frame_count, save_raw, log,
+                                 description=description)
     if method == "down_images_only":
         from .images_only import capture_down_images_only
         return capture_down_images_only(cfg, code, out_dir, frame_count, save_raw, log,

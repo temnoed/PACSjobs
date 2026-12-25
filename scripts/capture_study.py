@@ -1,11 +1,12 @@
 """Захват всей серии открытого в PACS исследования.
 
 Использование:
-    python scripts/capture_study.py <КОД> [--max N] [--raw] [--out ПАПКА]
+    python scripts/capture_study.py <КОД> [--max N] [--no-raw] [--out ПАПКА]
 
 Скрипт ожидает, что исследование уже открыто в окне PACS viewer.
-Данные пишутся в data_root/exams/<КОД>/ (см. config/config.json):
-    sheets/sheet_NN.png, meta.json
+Данные пишутся в data_root/exams/<Description>/<КОД>/ (см. config/config.json):
+    raw/frame_NNN.png (обезличенные, по умолчанию), sheets/sheet_NN.png,
+    meta.json
 """
 from __future__ import annotations
 
@@ -28,7 +29,10 @@ def main(argv=None) -> int:
     ap.add_argument("--count", type=int, default=None,
                     help="точное число кадров N из All In One #N (обязателен для down_images_only)")
     ap.add_argument("--max", type=int, default=None, help="предел числа кадров (для режима wrap)")
-    ap.add_argument("--raw", action="store_true", help="сохранять также отдельные кадры в raw/")
+    ap.add_argument("--no-raw", action="store_true",
+                    help="не сохранять отдельные кадры (по умолчанию сохраняются в raw/)")
+    ap.add_argument("--raw", action="store_true",
+                    help="устаревший флаг: raw-кадры сохраняются по умолчанию")
     ap.add_argument("--out", default=None, help="папка исследования (по умолчанию data_root/exams/<код>)")
     ap.add_argument("--config", default=None, help="путь к config.json")
     args = ap.parse_args(argv)
@@ -40,7 +44,7 @@ def main(argv=None) -> int:
         print(msg, flush=True)
 
     res = capture_series(cfg, code=args.code, out_dir=out_dir, frame_count=args.count,
-                         max_frames=args.max, save_raw=args.raw, log=log)
+                         max_frames=args.max, save_raw=(not args.no_raw), log=log)
     log(f"sheets={res['sheets']} dir={out_dir}")
     return 0
 

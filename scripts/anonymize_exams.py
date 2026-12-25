@@ -6,9 +6,9 @@ Siemens и др.), поэтому граница зоны определяетс
 конкретного исследования, а не фиксированным процентом:
 
 - на уменьшенной копии кадра считаем долю ярких пикселей по строкам;
-- верхняя зона = первый кластер «текстовых» строк (разреженный яркий текст
-  на тёмном фоне) в верхней части кадра с допустимыми разрывами между
-  строками текста; ниже — небольшой запас;
+- верхняя зона = первый кластер «текстовых» строк (яркий текст на тёмном
+  фоне, от разреженного до плотного) в верхней части кадра с допустимыми
+  разрывами между строками текста; ниже — небольшой запас;
 - этот прямоугольник (на всю ширину) закрашивается чёрным на всех кадрах
   исследования; веер, шкала глубины и подписи ниже шапки не трогаются.
 
@@ -17,6 +17,9 @@ Siemens и др.), поэтому граница зоны определяетс
     python scripts/anonymize_exams.py --all --out-root DIR  # копии в DIR (тест)
     python scripts/anonymize_exams.py --all                 # перезаписать на месте
     python scripts/anonymize_exams.py <папка_исследования> ...
+
+Уже обезличенные исследования (meta.json + реально нулевая верхняя полоса)
+пропускаются, поэтому повторный запуск безопасен и не затирает контент.
 
 В режиме перезаписи также удаляется indicator_after.png (отладочный снимок
 панели вьювера может содержать персональные данные).
@@ -37,56 +40,7 @@ if str(ROOT) not in sys.path:
 
 from engine.common import paths  # noqa: E402
 from engine.common.config import load_config  # noqa: E402
-
-SMALL_W = 320
-SEARCH_FRAC = 0.35          # шапка ищется в верхних 35% кадра
-TEXT_MIN = 0.002            # доля ярких пикселей в «текстовой» строке
-TEXT_MAX = 0.12
-GAP_FRAC = 0.02             # допустимый разрыв между строками шапки (от высоты)
-MARGIN_FRAC = 0.012         # запас ниже последней строки шапки
-FALLBACK_FRAC = 0.12        # если шапка не нашлась: чёрный верх на 12% кадра
-
-
-def detect_header_bottom(gray: np.ndarray) -> int | None:
-    """Нижняя граница шапки в пикселях исходного кадра (None — не нашлась)."""
-    h_orig = gray.shape[0]
-    small = np.asarray(
-        Image.fromarray(gray).resize((SMALL_W, max(1, int(SMALL_W * h_orig / gray.shape[1]))))
-    ).astype(np.float32)
-    H = small.shape[0]
-    bright = (small > 110).mean(axis=1)
-    text_row = (bright > TEXT_MIN) & (bright < TEXT_MAX)
-    limit = int(H * SEARCH_FRAC)
-    gap_max = max(3, int(round(GAP_FRAC * H)))
-
-    first = None
-    for i in range(limit):
-        if text_row[i]:
-            # требуем ещё хотя бы одну текстовую строку рядом (не одиночная точка)
-            window = text_row[i:i + max(3, H // 100)]
-            if window.sum() >= 2:
-                first = i
-                break
-    if first is None:
-        return None
-
-    last = first
-    gap = 0
-    for i in range(first + 1, limit):
-        if text_row[i]:
-            last = i
-            gap = 0
-        else:
-            gap += 1
-            if gap > gap_max:
-                break
-    if last - first < 2:
-        return None
-    bottom_small = last + 1 + int(round(MARGIN_FRAC * H))
-    bottom = int(bottom_small * h_orig / H)
-    if bottom <= 0 or bottom > int(h_orig * 0.40):
-        return None
-    return bottom
+from engine.imaging.anonymize import FALLBACK_FRAC, detect_header_bottom  # noqa: E402
 
 
 def detect_for_study(raw_dir: Path) -> tuple[int, bool]:
@@ -107,6 +61,37 @@ def detect_for_study(raw_dir: Path) -> tuple[int, bool]:
     if not bottoms:
         return int(height * FALLBACK_FRAC), True
     return max(bottoms), False
+
+
+def existing_anonymization(study_dir: Path) -> int | None:
+    """Граница уже выполненного обезличивания (None — не обезличено).
+
+    Проверяет meta.json и фактически нулевую верхнюю полосу на выборочных
+    кадрах, чтобы повторный запуск не принял контент ниже шапки за шапку.
+    """
+    meta_path = study_dir / "meta.json"
+    if not meta_path.exists():
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not meta.get("anonymized"):
+        return None
+    b = meta.get("header_blacked_px")
+    if not isinstance(b, int) or b <= 0:
+        return None
+    frames = sorted((study_dir / "raw").glob("frame_*.png"))
+    if not frames:
+        return None
+    for p in dict.fromkeys([frames[0], frames[len(frames) // 2], frames[-1]]):
+        try:
+            arr = np.asarray(Image.open(p).convert("RGB"))
+        except Exception:
+            return None
+        if arr.shape[0] < b or int(arr[:b].max()) != 0:
+            return None
+    return b
 
 
 def anonymize_study(study_dir: Path, out_dir: Path | None, log) -> dict:
@@ -188,10 +173,14 @@ def main(argv=None) -> int:
 
     out_root = Path(args.out_root) if args.out_root else None
     for study in studies:
+        rel = study.relative_to(exams_root) if study.is_relative_to(exams_root) else study
+        prev = existing_anonymization(study)
+        if prev is not None:
+            log(f"{rel}: уже обезличено (шапка до y={prev} px) — пропуск")
+            continue
         bottom, fallback = detect_for_study(study / "raw")
         with Image.open(sorted((study / "raw").glob("frame_*.png"))[0]) as im:
             h = im.size[1]
-        rel = study.relative_to(exams_root) if study.is_relative_to(exams_root) else study
         note = " (fallback, шапка не распознана)" if fallback else ""
         log(f"{rel}: шапка до y={bottom} px ({bottom / h:.1%} высоты){note}")
         if args.dry_run:

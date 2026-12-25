@@ -74,7 +74,11 @@ E:\PACS-Exams\
 ## Текущий статус
 
 Структура подготовлена, `E:\pacs` — рабочее дерево git (remote `temnoed/PACSjobs`).
-Рабочие скрипты пока лежат в `tools\` в старой плоской раскладке
+Захват серии по умолчанию: `engine/capture/clipboard.py` — Images Only + `Down`,
+кадры через буфер обмена PACS (`capture.method = "clipboard"`), с обезличиванием
+в памяти до записи на диск (`engine/imaging/anonymize.py`). Резерв — скриншот
+области кадра (`engine/capture/images_only.py`) и `step_wrap` для неизвестного N.
+Рабочие скрипты прошлых фаз ещё лежат в `tools\` в старой плоской раскладке
 (`<код>\frames\`); при рефакторинге они переезжают в `engine\` и переходят
 на раскладку `raw\` / `sheets\` / `measurements\` / `output\`.
 Доменные документы — в `Thyroid\`.

@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ..common import paths, win32
+from ..imaging import anonymize as anon
 from ..imaging import sheets as sheet_tools
 
 VK_ALT = 0x12
@@ -148,7 +149,6 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
 
         inp.hotkey(VK_ALT, VK_F11)
         time.sleep(1.2)
-        indicator = grab.rgb((0, 300, 320, 370))
 
         # Страховка: хвостовые повторы (переход через конец / поздний кадр).
         trimmed = 0
@@ -162,6 +162,14 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
         bad = [i for i in range(1, len(frames)) if not _changed(frames[i - 1], frames[i])]
         n = len(frames)
         elapsed = time.perf_counter() - t0
+
+        # Обезличивание в памяти ДО любой записи на диск.
+        anon_meta = anon.anonymize_frames_in_place(frames)
+        if anon_meta["header_detection_fallback"]:
+            log(f"WARNING: header not detected, blacked fallback top {anon_meta['header_blacked_px']} px")
+        else:
+            log(f"anonymized in memory: top {anon_meta['header_blacked_px']} px")
+
         result = {
             "frames": n,
             "elapsed_s": round(elapsed, 2),
@@ -173,6 +181,7 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
             "identical_pairs": bad,
             "trailing_trimmed": trimmed,
             "region": list(region),
+            **anon_meta,
         }
         total_expect = f"/{frame_count}" if frame_count else ""
         log(f"TOTAL {n}{total_expect} frames in {elapsed:.1f}s = {elapsed / max(n, 1):.2f}s/frame, "
@@ -191,8 +200,6 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
             if save_sheets:
                 sheet_paths = sheet_tools.build_sheets(frames, out_dir / "sheets", cols, rows)
                 result["sheets"] = len(sheet_paths)
-            from PIL import Image
-            Image.fromarray(indicator).save(out_dir / "indicator_after.png")
             meta = {
                 "accession": code or "",
                 "status": "captured",
@@ -206,6 +213,7 @@ def capture_down_images_only(cfg: dict, code: str | None, out_dir,
                 "region": list(region),
                 "sheets": result["sheets"],
                 "raw_saved": result["raw_saved"],
+                **anon_meta,
             }
             if description:
                 meta["description"] = description

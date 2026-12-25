@@ -1,7 +1,10 @@
 """Пакетный захват всех исследований, которые сейчас в окне Archive Explorer.
 
 Использование:
-    python scripts/capture_batch.py [--out-root ПАПКА] [--raw]
+    python scripts/capture_batch.py [--out-root ПАПКА] [--no-raw]
+
+Захват всей серии — основной метод clipboard (см. engine/capture/clipboard.py):
+кадры из буфера обмена PACS копятся в RAM и обезличиваются в памяти до записи.
 
 Для каждой строки списка исследований по порядку:
     Load -> Ctrl+R (закрыть Report Browser) -> Alt+F11 (Images Only)
@@ -31,7 +34,7 @@ if str(ROOT) not in sys.path:
 
 from engine.common import paths, win32  # noqa: E402
 from engine.common.config import load_config  # noqa: E402
-from engine.capture.images_only import capture_down_images_only  # noqa: E402
+from engine.capture.series import capture_series  # noqa: E402
 
 VK_RETURN = 0x0D
 VK_DOWN = 0x28
@@ -303,7 +306,7 @@ def main(argv=None) -> int:
 
         infos = extract_study_info(grab, rows)
         for i, (ry, info) in enumerate(zip(rows, infos), 1):
-            log(f"  строка {i} y={ry} -> accession={info['accession'] or '(не распознан)'}, "
+            log(f"  строка {i} y={ry} -> код={info['accession'] or '(не распознан)'}, "
                 f"description={info['description'] or '(не распознан)'}")
         if any(info["accession"] is None or info["description"] is None for info in infos):
             log("ABORT: не удалось прочитать Accession и/или Description для всех строк.")
@@ -327,8 +330,8 @@ def main(argv=None) -> int:
             inp.hotkey(VK_CONTROL, VK_R)  # закрыть Report Browser (toggle; панель может быть на 2-м мониторе)
             time.sleep(1.2)
             out_dir = out_root / paths.body_dir_name(desc) / name
-            res = capture_down_images_only(cfg, name, out_dir, None, (not args.no_raw), log,
-                                           description=desc)
+            res = capture_series(cfg, code=name, out_dir=out_dir, frame_count=None,
+                                 save_raw=(not args.no_raw), log=log, description=desc)
             results.append({"name": f"{desc}/{name}", **{k2: res[k2] for k2 in
                                             ("frames", "elapsed_s", "stalls", "identical_pairs", "stop")}})
             inp.click(640, 500, wait=0.5)
