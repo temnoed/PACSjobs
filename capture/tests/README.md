@@ -7,12 +7,14 @@
 - проверки парсинга конфига и путей;
 - `test_anonymize.py` — синтетический кадр с плотной шапкой (профиль
   clipboard-кадра 1056×876), fallback 12% и идемпотентность пост-скрипта.
+- `test_ae_ocr.py` — синтетический разбор колонок Accession/Description
+  в Archive Explorer (строка фильтра и соседние заголовки не сдвигают границы).
 
-Запуск: `python -m unittest discover -s tests -p "test_*.py"`.
+Запуск: `python -m unittest discover -s capture/tests -p "test_*.py"`.
 
 ## Правила
 
 - Никаких реальных снимков, кодов исследований и протоколов.
-- Синтетические PNG — в `tests\fixtures\synthetic\`.
+- Синтетические PNG — в `capture\tests\fixtures\synthetic\`.
 - Тесты не обращаются к PACS и не открывают окно вьюера.
 - Для проверки захвата используется мок-источник кадров, а не живой экран.

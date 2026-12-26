@@ -2,8 +2,8 @@
 
 Порядок поиска файла конфигурации:
 1. путь из аргумента или переменной PACS_CONFIG;
-2. config/config.json рядом с движком;
-3. config/config.example.json (значения по умолчанию).
+2. capture/config/config.json рядом с движком (корень capture/);
+3. capture/config/config.example.json (значения по умолчанию).
 Переменная PACS_DATA_ROOT переопределяет data_root из конфига.
 """
 from __future__ import annotations

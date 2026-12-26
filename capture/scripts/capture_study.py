@@ -1,10 +1,10 @@
 """Захват всей серии открытого в PACS исследования.
 
 Использование:
-    python scripts/capture_study.py <КОД> [--max N] [--no-raw] [--out ПАПКА]
+    python capture/scripts/capture_study.py <КОД> [--max N] [--no-raw] [--out ПАПКА]
 
 Скрипт ожидает, что исследование уже открыто в окне PACS viewer.
-Данные пишутся в data_root/exams/<Description>/<КОД>/ (см. config/config.json):
+Данные пишутся в data_root/exams/<Description>/<КОД>/ (см. capture/config/config.json):
     raw/frame_NNN.png (обезличенные, по умолчанию), sheets/sheet_NN.png,
     meta.json
 """

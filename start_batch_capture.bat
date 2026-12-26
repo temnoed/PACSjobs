@@ -1,2 +1,2 @@
-cd E:\pacs
-python scripts/capture_batch.py
+cd E:\PACS
+python capture\scripts\capture_batch.py

@@ -1,7 +1,7 @@
 """Синтетические тесты детектора шапки и идемпотентности обезличивания.
 
 Без данных пациентов: кадры генерируются в памяти / во временной папке.
-Запуск: python -m unittest discover -s tests -p "test_*.py"
+Запуск: python -m unittest discover -s capture/tests -p "test_*.py"
 """
 from __future__ import annotations
 

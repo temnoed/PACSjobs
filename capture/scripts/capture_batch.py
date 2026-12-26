@@ -1,9 +1,9 @@
 """Пакетный захват всех исследований, которые сейчас в окне Archive Explorer.
 
 Использование:
-    python scripts/capture_batch.py [--out-root ПАПКА] [--no-raw]
+    python capture/scripts/capture_batch.py [--out-root ПАПКА] [--no-raw]
 
-Захват всей серии — основной метод clipboard (см. engine/capture/clipboard.py):
+Захват всей серии — основной метод clipboard (см. capture/engine/capture/clipboard.py):
 кадры из буфера обмена PACS копятся в RAM и обезличиваются в памяти до записи.
 
 Для каждой строки списка исследований по порядку:
@@ -199,10 +199,25 @@ def extract_study_info_from_words(words: list[dict], row_ys: list[int],
     def cx(w):
         return w["x"] + w["w"] // 2
 
-    # Заголовки — слова заметно выше первой строки данных.
+    # Заголовки колонок — слова заметно выше первой строки данных,
+    # строго на одной горизонтальной строке (чтобы строка фильтра вроде
+    # 'thyroid' под 'Description' и текст боковой панели не сдвигали границы).
     first_row_y = min(row_ys)
+    candidates = [w for w in words if cy(w) < first_row_y - 12]
+    acc_cands = sorted((w for w in candidates if _header_kind(w["text"]) == "accession"), key=cy)
+    desc_cands = sorted((w for w in candidates if _header_kind(w["text"]) == "description"), key=cy)
+    header_pair = None
+    for a in acc_cands:
+        for d in desc_cands:
+            if abs(cy(a) - cy(d)) <= 12:
+                pair_y = (cy(a) + cy(d)) / 2.0
+                if header_pair is None or pair_y < header_pair:
+                    header_pair = pair_y
+    if header_pair is None:
+        return empty
+
     headers = sorted(
-        (w for w in words if cy(w) < first_row_y - 12),
+        (w for w in candidates if abs(cy(w) - header_pair) <= 12),
         key=lambda w: (w["x"], w["y"]),
     )
     targets: dict[str, tuple[int, int]] = {}

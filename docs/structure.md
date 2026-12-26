@@ -1,46 +1,28 @@
 # Структура проекта
 
-## Движок: `E:\pacs`
+## Движок: `E:\PACS`
 
-```
-E:\pacs\
+```text
+E:\PACS\
 ├── README.md
 ├── .gitignore
-├── config\
-│   ├── config.example.json     шаблон для git
-│   ├── config.json             локальный конфиг (не в git)
-│   └── coordinates.md          координаты окна и кропов
-├── engine\
-│   ├── common\                 общие модули
-│   │   ├── config.py           загрузка конфига
-│   │   ├── paths.py            пути к данным, папка исследования
-│   │   └── win32.py            окно, клики, клавиши, захват
-│   ├── capture\                захват
-│   │   ├── clipboard.py        основной метод: Images Only + Down, кадры через буфер PACS
-│   │   ├── images_only.py      легаси-метод: скриншоты кадра + обезличивание в памяти
-│   │   ├── indicator.py        индикатор серии `<t - i (ALL)>`
-│   │   └── series.py           диспетчер методов (clipboard по умолчанию), step_wrap
-│   ├── imaging\                обработка изображений
-│   │   ├── anonymize.py        детекция шапки и обезличивание кадров в памяти
-│   │   └── sheets.py           контактные листы, сохранение raw
-│   └── protocol\               заготовка пакета (проверка/шаблоны — позже)
-├── scripts\                    CLI-точки входа
-│   ├── capture_study.py        захват одного открытого исследования
-│   ├── capture_batch.py        пакетный захват всех открытых в AE исследований
-│   └── anonymize_exams.py      пост-обезличивание сохранённых (пропускает уже обезличенные)
-├── docs\
-│   ├── workflow.md
-│   ├── privacy.md
-│   ├── recon.md
-│   ├── roadmap.md
-│   └── structure.md
-├── Thyroid\                    доменные документы
-│   ├── agent_working_manual.md
-│   ├── us_thyroid_assistant_guide-v2.md
-│   ├── terms.md
-│   └── examples.md
-└── tests\                      синтетические тесты
-    └── test_anonymize.py       детектор шапки и идемпотентность обезличивания
+├── common-instructions.md      общие инструкции для AI-ассистента
+├── start_batch_capture.bat     запуск пакетного захвата
+├── capture\                    захват и обезличивание
+│   ├── config\                 config.example.json, config.json (не в git), coordinates.md
+│   ├── engine\
+│   │   ├── common\             config.py, paths.py, win32.py
+│   │   ├── capture\            clipboard.py, images_only.py, indicator.py, series.py
+│   │   ├── imaging\            anonymize.py, sheets.py
+│   │   └── protocol\           заготовка пакета (пока пустая)
+│   ├── scripts\                capture_study.py, capture_batch.py, anonymize_exams.py
+│   └── tests\                  test_anonymize.py, test_ae_ocr.py (синтетические)
+├── analysis\                   анализ и оформление протоколов
+│   ├── README.md
+│   ├── src\                    утилиты анализа (калибровка, кропы, линтинг и др.)
+│   └── thyroid\                методика, шаблон, примеры, глоссарий, чек-лист, lessons.md
+├── docs\                       workflow.md, privacy.md, recon.md, roadmap.md, structure.md
+└── tools\                      легаси-скрипты и check_no_phi.py
 ```
 
 ## Данные: `E:\PACS-Exams`
@@ -84,7 +66,7 @@ E:\PACS-Exams\
 
 ## Что куда не попадает
 
-| Данные | Движок `E:\pacs` | Репозиторий `E:\PACSjobs` | Данные `E:\PACS-Exams` |
+| Данные | Движок `E:\PACS` | Репозиторий `temnoed/PACSjobs` | Данные `E:\PACS-Exams` |
 |---|---|---|---|
 | Код, конфиги, шаблоны | да | да | нет |
 | Снимки, листы, замеры | нет | нет | да |

@@ -1,5 +1,6 @@
 # Локальный конфиг
-config/config.json
+capture/config/config.json
+**/config.json
 
 # Python
 __pycache__/
@@ -20,4 +21,4 @@ tmp/
 MRW*
 
 # Исключение для синтетических тестовых изображений
-!tests/fixtures/synthetic/*.png
+!capture/tests/fixtures/synthetic/*.png

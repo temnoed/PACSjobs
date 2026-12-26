@@ -13,10 +13,10 @@ Siemens и др.), поэтому граница зоны определяетс
   исследования; веер, шкала глубины и подписи ниже шапки не трогаются.
 
 Режимы:
-    python scripts/anonymize_exams.py --dry-run            # только показать границы
-    python scripts/anonymize_exams.py --all --out-root DIR  # копии в DIR (тест)
-    python scripts/anonymize_exams.py --all                 # перезаписать на месте
-    python scripts/anonymize_exams.py <папка_исследования> ...
+    python capture/scripts/anonymize_exams.py --dry-run            # только показать границы
+    python capture/scripts/anonymize_exams.py --all --out-root DIR  # копии в DIR (тест)
+    python capture/scripts/anonymize_exams.py --all                 # перезаписать на месте
+    python capture/scripts/anonymize_exams.py <папка_исследования> ...
 
 Уже обезличенные исследования (meta.json + реально нулевая верхняя полоса)
 пропускаются, поэтому повторный запуск безопасен и не затирает контент.
